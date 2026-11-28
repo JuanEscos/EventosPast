@@ -86,9 +86,14 @@ jobs:
           FTP_REMOTE_DIR_SEC: ${{ secrets.FTP_REMOTE_DIR }}
         run: |
           set -euo pipefail
+          host="$(printf '%s' "${FTP_SERVER}" | sed -E 's~^ftps?://~~; s~/*$~~' | tr -d '[:space:]')"
+          if [ -z "$host" ]; then
+            echo "FTP_SERVER queda vacío después de normalizarlo"
+            exit 1
+          fi
           CLEAN_DIR="$(printf '%s' "${FTP_REMOTE_DIR_SEC:-/}" | tr -d '\r' | sed 's/^[ \t]\+//; s/[ \t]\+$//' | tr -d '\n')"
           echo "FTP_SCHEME=ftp" >> $GITHUB_ENV
-          echo "FTP_HOST=${FTP_SERVER}" >> $GITHUB_ENV
+          echo "FTP_HOST=${host}" >> $GITHUB_ENV
           echo "FTP_USER=${FTP_USERNAME}" >> $GITHUB_ENV
           echo "FTP_PASS=${FTP_PASSWORD}" >> $GITHUB_ENV
           echo "FTP_REMOTE_DIR=${CLEAN_DIR}" >> $GITHUB_ENV
@@ -173,7 +178,14 @@ jobs:
             local SRC="$1" DST="$2"
             [ -f "$SRC" ] || return 0
             for i in 1 2 3; do
-              if curl -sS --fail --show-error --ftp-method nocwd --ftp-create-dirs --user "${FTP_USER}:${FTP_PASS}" -T "$SRC" "${BASE_URL}/${DST}"; then
+              if curl -sS --fail --show-error \
+                --ssl-reqd \
+                --ftp-method nocwd \
+                --ftp-create-dirs \
+                --disable-epsv \
+                --user "${FTP_USER}:${FTP_PASS}" \
+                --upload-file "$SRC" \
+                "${BASE_URL}/${DST}"; then
                 return 0
               fi
               sleep 3
